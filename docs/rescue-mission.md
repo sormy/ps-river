@@ -39,6 +39,12 @@ What flat play relies on in the game. Addresses are for build 1.04, with the mai
   locator in the file has no effect.
 - The seat follows Astro forward, letting him get 1.1 m ahead and never going back. It halts
   at each `vr_player_stopper_N` until Astro walks through that stopper's trigger box.
+- The seat is the levels' only camera design: its locator's `MoveMode` is `FollowVrHero` in all
+  56 playable levels (`MoveByGameMode` in the menu and animation scenes). The levels hold 199
+  stoppers; `vr_player_up*` trigger boxes raise the seat on climbs (beanstalk); and 11
+  `vr_player_warp_point`s in 7 levels move it to a fixed place behind a fade (0.3 s out, 0.2 s
+  black, 0.3 s in) when their trigger fires. The `Side`, `Cross`, `Spiral` and `UpDown` modes
+  in the files are the goal balloon's swing (`goal_balloon_base`), not the seat's.
 - Trigger boxes start events: attacks, coins, respawn points, moving cranes, gadget pickups.
   `tools/scenario.py list GAME LEVEL` prints a level's triggers, stoppers and locators.
 
