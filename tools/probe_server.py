@@ -3,7 +3,7 @@ memory kept in RAM, Cheat-Engine-style candidate filtering between snapshots, re
 key presses and screenshots. Linux only (/proc/<pid>/mem); run as root on the host, bound to
 localhost, and reach it through an SSH tunnel.
 
-    sudo python3 tools/probe_server.py --process '^/path/to/shadps4' --display :1
+    sudo python3 tools/probe_server.py --process '^/path/to/shadps4' --display :0
     ssh -L 8765:localhost:8765 host
 
 Endpoints (JSON in and out):
@@ -314,7 +314,7 @@ def make_handler(probe: Probe):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--process", required=True, help="pgrep -f pattern of the emulator")
-    parser.add_argument("--display", default=":1")
+    parser.add_argument("--display", default=":0")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     probe = Probe(args.process, args.display)

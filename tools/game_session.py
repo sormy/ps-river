@@ -29,7 +29,14 @@ ROOT = Path(__file__).resolve().parent.parent
 REAL_USER_DIR = Path.home() / ".local/share/shadPS4"
 # Left out of each run's copy of the user folder: big, or its own.
 NOT_COPIED = {"cache", "log", "rt_dump", "captures", "screenshots"}
-DISPLAY = ":1"
+# Each run in a headless gamescope of its own, composited on the NVIDIA card.
+GAMESCOPE = "/usr/games/gamescope"
+GAMESCOPE_PATH = "/usr/bin:/bin:/usr/games"  # where it finds its helpers
+CGROUPS = Path("/sys/fs/cgroup")
+SCREEN = ("1920", "1080")
+PCI_DEVICES = Path("/sys/bus/pci/devices")
+NVIDIA_VENDOR = "0x10de"
+DISPLAY_CLASS = "0x03"
 PAGE = 4096
 CHUNK_PAGES = 4096
 GUEST_LOW, GUEST_HIGH = 0x100000000, 0x1000000000  # where the game's own memory lies
@@ -71,6 +78,15 @@ PKG_TOOL = ROOT / ".build/out/pspkg"
 MODULE_BASE = re.compile(r"Loading module eboot\.bin to (0x[0-9a-f]+)")
 
 Vec3 = tuple[float, float, float]
+
+
+def nvidia_vk_device() -> str:
+    """The NVIDIA card's Vulkan id (vendor:device)."""
+    for device in sorted(PCI_DEVICES.iterdir()):
+        vendor, kind = ((device / name).read_text().strip() for name in ("vendor", "class"))
+        if vendor == NVIDIA_VENDOR and kind.startswith(DISPLAY_CLASS):
+            return f"{vendor[2:]}:{(device / 'device').read_text().strip()[2:]}"
+    raise GameError("no NVIDIA GPU")
 
 
 class GameError(RuntimeError):
@@ -172,9 +188,9 @@ class GameSession:
         (self.base / "input.script").write_text("0 0\n")
         self.live_script.write_text("0 0\n")
         env = {
-            "DISPLAY": DISPLAY,
             "XDG_DATA_HOME": str(self.base / "data"),
             "RUN_DIR": str(self.base / "run"),
+            "PATH": GAMESCOPE_PATH,
             "FULLSCREEN": "false",
             "SHADPS4_INPUT_SCRIPT": str(self.base / "input.script"),
             "SHADPS4_LIVE_INPUT": str(self.live_script),
@@ -193,7 +209,8 @@ class GameSession:
         subprocess.run(
             ["systemd-run", "--user", "--unit", self.unit, f"--working-directory={ROOT}"]
             + [f"--setenv={k}={v}" for k, v in env.items()]
-            + [str(ROOT / "play.sh"), str(self.game)],
+            + [GAMESCOPE, "--prefer-vk-device", nvidia_vk_device(), "--backend", "headless"]
+            + ["-W", SCREEN[0], "-H", SCREEN[1], "--", str(ROOT / "play.sh"), str(self.game)],
             check=True,
             capture_output=True,
         )
@@ -218,12 +235,15 @@ class GameSession:
         return subprocess.run(["systemctl", "--user", "is-active", "-q", self.unit]).returncode == 0
 
     def find_process(self) -> bool:
-        out = subprocess.run(
-            ["systemctl", "--user", "show", "-p", "MainPID", "--value", self.unit], capture_output=True, text=True
+        """The emulator among the run's processes (its unit's main one is gamescope)."""
+        group = subprocess.run(
+            ["systemctl", "--user", "show", "-p", "ControlGroup", "--value", self.unit], capture_output=True, text=True
         ).stdout.strip()
-        if out.isdigit() and out != "0" and Path(f"/proc/{out}/exe").resolve().name == "shadps4":
-            self.pid = int(out)
-            return True
+        processes = CGROUPS / group.lstrip("/") / "cgroup.procs"
+        for pid in processes.read_text().split() if group and processes.is_file() else []:
+            if Path(f"/proc/{pid}/exe").resolve().name == "shadps4":
+                self.pid = int(pid)
+                return True
         return False
 
     def read_module_base(self) -> int:

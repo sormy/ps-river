@@ -147,18 +147,13 @@ game=$RUN/$title
 
 export SHADPS4_VR_FLAT=${FLAT:-1}
 export SHADPS4_VR_FPS_CAP=60
-# Streamed (Sunshine says so), the virtual monitor takes the client's resolution.
-if [[ -n ${SUNSHINE_CLIENT_WIDTH:-} ]]; then
-    "$ROOT/host/display-mode.sh" "$SUNSHINE_CLIENT_WIDTH" "${SUNSHINE_CLIENT_HEIGHT:-1080}"
-fi
-
-# The width each eye is drawn at: 2880 by default; for a stream wider than 2560 (Sunshine says
-# how wide its client is) wide enough that the picture shown keeps the stream's detail, up to
-# the title's largest, 4320.
+# The width each eye is drawn at: 2880 by default; on a screen wider than 2560 (SCREEN_WIDTH, as
+# the host's gamescope unit sets it) wide enough that the picture shown keeps the screen's
+# detail, up to the title's largest, 4320.
 eye_width() {
-    local client=${SUNSHINE_CLIENT_WIDTH:-0}
-    if ((client > 2560)); then
-        echo $((client * 9 / 8 > 4320 ? 4320 : client * 9 / 8))
+    local screen=${SCREEN_WIDTH:-0}
+    if ((screen > 2560)); then
+        echo $((screen * 9 / 8 > 4320 ? 4320 : screen * 9 / 8))
     else
         echo 2880
     fi

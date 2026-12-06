@@ -1,24 +1,83 @@
 #!/usr/bin/env bash
-# Sets up a headless Debian 13 + NVIDIA host to stream the game with Sunshine: a virtual monitor
-# (Xorg on :1) with a kiosk window manager that makes every window fill it, PipeWire audio without a login, uinput access for virtual gamepads, and Sunshine
-# with an app for every unpacked game in GAMES (named after the game; run again after adding
-# one), streamed at the client's resolution. Idempotent; run as the streaming user (needs sudo).
+# Sets up a headless Debian 13 + NVIDIA host to stream Steam's Big Picture with Sunshine, every PS4
+# game in GAMES in its library:
+# - an HDR display with no monitor: an output of the NVIDIA card (CONNECTOR, by default its first
+#   HDMI one) forced on with a 4K HDR TV's EDID;
+# - gamescope on it, in a login session of its own, with Steam inside (host/steam.sh);
+# - PipeWire without a login, uinput access for virtual gamepads, and Sunshine capturing the
+#   display (KMS) with NVENC.
+# Idempotent; run as the streaming user (needs sudo). Reboot after the first run; run again after
+# logging in to Steam and after adding a game.
 set -euo pipefail
+shopt -s nullglob
 
 readonly SUNSHINE_VERSION=2026.914.233613
 readonly SUNSHINE_DEB=sunshine_${SUNSHINE_VERSION}-1+debiantrixie_amd64.deb
 readonly SUNSHINE_URL=https://github.com/LizardByte/Sunshine/releases/download/v${SUNSHINE_VERSION}/${SUNSHINE_DEB}
-readonly DISPLAY_NUMBER=:1
+readonly EDID_URL=https://raw.githubusercontent.com/linuxhw/EDID/9c0c1bffc9c0f1cb2044115149a5ecb1652803f8/Digital/Goldstar/GSM81CD/F946EEB3C493
+readonly EDID_SHA256=405f14409553c9fbb5b07e3140d654bdf1ec9fff55f1bd53f35b6df452bca829
+readonly EDID=edid/ps-river-hdr.bin
+readonly EDID_BYTES=256
+readonly WIDTH=3840 HEIGHT=2160 REFRESH=60
+readonly NVIDIA_VENDOR=0x10de
+readonly DISPLAY_CLASS=0x03
+readonly TTY=7
 
 readonly ROOT=$(cd "$(dirname "$0")/.." && pwd)
 readonly GAMES=${GAMES:-$ROOT/games}
 readonly SUNSHINE_CONFIG=$HOME/.config/sunshine
-readonly NVIDIA_PATCH_URL=https://raw.githubusercontent.com/keylase/nvidia-patch/7f30a61d159fa4c9644a7bf9d71a679c07062f5f/patch-fbc.sh
 readonly USER_UNITS=$HOME/.config/systemd/user
+readonly UNIT=ps-river-gamescope.service
 
+# Writes stdin to a root-owned file; succeeds only if that changed it.
+put() {
+    local new
+    new=$(cat)
+    [[ $(sudo cat "$1" 2>/dev/null) == "$new" ]] && return 1
+    printf '%s\n' "$new" | sudo tee "$1" >/dev/null
+}
+
+# Adds a suite's components from Debian's mirror.
+debian_sources() {
+    put "/etc/apt/sources.list.d/ps-river-$1.sources" <<EOF
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: $2
+Components: $3
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+}
+
+# The NVIDIA card's PCI device in sysfs.
+find_gpu() {
+    local device
+    for device in /sys/bus/pci/devices/*; do
+        if [[ $(<"$device/vendor") == "$NVIDIA_VENDOR" && $(<"$device/class") == "$DISPLAY_CLASS"* ]]; then
+            echo "$device"
+            return
+        fi
+    done
+    echo "no NVIDIA GPU" >&2
+    return 1
+}
+
+GPU=$(find_gpu)
+VK_DEVICE=${NVIDIA_VENDOR#0x}:$(sed 's/^0x//' "$GPU/device")
+RENDER_NODE=/dev/dri/$(basename "$GPU"/drm/renderD*)
+OUTPUTS=("$GPU"/drm/card*/card*-HDMI-A-* "$GPU"/drm/card*/card*-DP-*)
+CONNECTOR=${CONNECTOR:-$(basename "${OUTPUTS[0]}" | cut -d- -f2-)}
+readonly GPU VK_DEVICE RENDER_NODE CONNECTOR
+
+# Steam is in contrib, gamescope in backports; Steam's own 32-bit parts draw with Mesa.
 install_packages() {
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-        xserver-xorg-input-libinput matchbox-window-manager pipewire pipewire-pulse wireplumber curl
+    apt-cache show steam-installer >/dev/null 2>&1 || debian_sources contrib trixie contrib || true
+    apt-cache policy | grep -q trixie-backports || debian_sources backports trixie-backports main || true
+    sudo dpkg --add-architecture i386
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        pipewire pipewire-pulse wireplumber curl imagemagick x11-xserver-utils initramfs-tools \
+        steam-installer libgl1:i386 libgl1-mesa-dri:i386 libvulkan1:i386 mesa-vulkan-drivers:i386
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -t trixie-backports gamescope
     if [[ $(dpkg-query -W -f '${Version}' sunshine 2>/dev/null) != "${SUNSHINE_VERSION}-1" ]]; then
         curl -fsSL -o "/tmp/$SUNSHINE_DEB" "$SUNSHINE_URL"
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "/tmp/$SUNSHINE_DEB"
@@ -28,70 +87,108 @@ install_packages() {
 # Sunshine's udev rules open uinput (virtual keyboard) and uhid (virtual DualSense) to the
 # input group, once the modules are loaded.
 allow_virtual_input() {
-    printf 'uinput\nuhid\n' | sudo tee /etc/modules-load.d/ps-river.conf >/dev/null
+    printf 'uinput\nuhid\n' | put /etc/modules-load.d/ps-river.conf || true
     sudo modprobe -a uinput uhid
-    # The X server's bell otherwise beeps through the PC speaker on synthetic key presses.
-    echo 'blacklist pcspkr' | sudo tee /etc/modprobe.d/ps-river-no-beep.conf >/dev/null
-    sudo modprobe -r pcspkr 2>/dev/null || true
     sudo usermod -aG input "$USER"
 }
 
-# Sunshine's NvFBC capture takes the X screen's frames on the GPU and hands them to NVENC
-# without a copy through the CPU (KMS capture cannot: the NVIDIA X driver's virtual monitor is
-# not a DRM plane). GeForce drivers keep NvFBC to professional cards: keylase/nvidia-patch
-# unlocks it (it backs the library up first; patch-fbc.sh -r restores it). Run again after a
-# driver update.
-enable_gpu_capture() {
-    curl -fsSL -o /tmp/patch-fbc.sh "$NVIDIA_PATCH_URL"
-    sudo bash /tmp/patch-fbc.sh
+# The kernel takes the EDID for the connector from the initramfs at boot (drm.edid_firmware) and
+# keeps the output on with nothing plugged in (video=...:e).
+add_hdr_display() {
+    local hex changed=false
+    hex=$(curl -fsSL "$EDID_URL" | grep -E '^([0-9a-f]{2} ){15}[0-9a-f]{2}$' | head -$((EDID_BYTES / 16)))
+    python3 -I -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' <<<"$hex" >/tmp/ps-river-edid
+    echo "$EDID_SHA256  /tmp/ps-river-edid" | sha256sum -c --quiet
+    sudo install -D -m 644 /tmp/ps-river-edid "/usr/lib/firmware/$EDID"
+    put /etc/initramfs-tools/hooks/ps-river-edid <<EOF && changed=true
+#!/bin/sh
+[ "\$1" = prereqs ] && exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_file firmware /usr/lib/firmware/$EDID
+EOF
+    sudo chmod 755 /etc/initramfs-tools/hooks/ps-river-edid
+    sudo mkdir -p /etc/default/grub.d
+    put /etc/default/grub.d/ps-river.cfg <<EOF && changed=true
+GRUB_CMDLINE_LINUX="\$GRUB_CMDLINE_LINUX drm.edid_firmware=$CONNECTOR:$EDID video=$CONNECTOR:e"
+EOF
+    echo 'options nvidia-drm modeset=1' | put /etc/modprobe.d/ps-river.conf && changed=true
+    # Loaded at boot, not at the GPU's first use: Sunshine looks for the display when it starts.
+    echo nvidia-drm | put /etc/modules-load.d/ps-river-display.conf || true
+    if $changed; then
+        sudo update-initramfs -u
+        sudo update-grub
+        echo "Reboot for the display on $CONNECTOR."
+    fi
 }
 
-start_display() {
-    sudo tee /etc/systemd/system/ps-river-display.service >/dev/null <<EOF
+# gamescope drives the display through logind, which hands a login session's devices to it alone.
+add_gamescope_unit() {
+    put /etc/systemd/system/$UNIT <<EOF || true
 [Unit]
-Description=Virtual monitor for game streaming (Xorg $DISPLAY_NUMBER)
+Description=Steam in gamescope on the HDR display $CONNECTOR
 After=systemd-user-sessions.service
 
 [Service]
-ExecStart=/usr/lib/xorg/Xorg $DISPLAY_NUMBER -config $ROOT/host/xorg.conf -ac -nolisten tcp -noreset vt7
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
+User=$USER
+PAMName=login
+TTYPath=/dev/tty$TTY
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+# Sunshine adds its virtual input devices only while streaming.
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+Environment=PATH=/usr/bin:/bin:/usr/games
+# play.sh sizes PS4 games for the screen from it.
+Environment=SCREEN_WIDTH=$WIDTH
+ExecStartPre=+/usr/bin/chvt $TTY
+# The login gives an ambient CAP_WAKE_ALARM, which Steam's bubblewrap refuses to run with.
+ExecStart=/usr/bin/setpriv --ambient-caps=-all --inh-caps=-all /usr/games/gamescope --prefer-vk-device $VK_DEVICE --backend drm -O $CONNECTOR -W $WIDTH -H $HEIGHT -r $REFRESH --hdr-enabled -- $ROOT/host/gamescope-steam.sh
+# Steam shuts down with its games; gamescope then exits with its child (and crashes on its way).
+ExecStop=/bin/sh -c '/usr/games/steam -shutdown; exec tail --pid=\$MAINPID -f /dev/null'
+SuccessExitStatus=SIGSEGV
+TimeoutStopSec=15
 EOF
     sudo systemctl daemon-reload
-    sudo systemctl enable --now ps-river-display.service
+    # host/steam.sh starts and stops it for Sunshine, as the streaming user.
+    put /etc/sudoers.d/ps-river <<EOF || true
+$USER ALL=(root) NOPASSWD: /usr/bin/systemctl start $UNIT, /usr/bin/systemctl stop $UNIT
+EOF
+    sudo chmod 440 /etc/sudoers.d/ps-river
+    sudo visudo -cqf /etc/sudoers.d/ps-river
 }
 
 configure_sunshine() {
     mkdir -p "$SUNSHINE_CONFIG" "$USER_UNITS"
     cat >"$SUNSHINE_CONFIG/sunshine.conf" <<EOF
-capture = nvfbc
+capture = kms
+adapter_name = $RENDER_NODE
 encoder = nvenc
 gamepad = ds5
+system_tray = disabled
 EOF
-    python3 -I "$ROOT/host/sunshine_apps.py" "$GAMES" "$ROOT" >"$SUNSHINE_CONFIG/apps.json"
-    cat >"$USER_UNITS/ps-river-wm.service" <<EOF
-[Unit]
-Description=Kiosk window manager on the virtual monitor $DISPLAY_NUMBER
-
-[Service]
-Environment=DISPLAY=$DISPLAY_NUMBER
-ExecStart=/usr/bin/matchbox-window-manager -use_titlebar no -use_cursor no
-Restart=on-failure
-RestartSec=2s
-
-[Install]
-WantedBy=default.target
+    local steam=$ROOT/host/steam.sh
+    cat >"$SUNSHINE_CONFIG/apps.json" <<EOF
+{
+  "env": {},
+  "apps": [
+    {
+      "name": "Steam",
+      "cmd": "$steam",
+      "prep-cmd": [{"do": "$steam start", "undo": "$steam stop"}],
+      "auto-detach": "false"
+    }
+  ]
+}
 EOF
     # The packaged unit waits for a desktop session, which this host never has.
     cat >"$USER_UNITS/ps-river-sunshine.service" <<EOF
 [Unit]
-Description=Sunshine streaming the virtual monitor $DISPLAY_NUMBER
+Description=Sunshine streaming the HDR display $CONNECTOR
 After=pipewire-pulse.service
 
 [Service]
-Environment=DISPLAY=$DISPLAY_NUMBER
 ExecStart=/usr/bin/sunshine
 Restart=on-failure
 RestartSec=5s
@@ -99,6 +196,14 @@ RestartSec=5s
 [Install]
 WantedBy=default.target
 EOF
+}
+
+# The emulator quits on Create + Options too, not only Ctrl + Shift + End: a gamepad drives it.
+add_gamepad_quit() {
+    local config=$HOME/.local/share/shadPS4/input_config/global.ini
+    local binding="hotkey_quit = share, options"
+    [[ -f $config ]] || return 0
+    grep -qx "$binding" "$config" || echo "$binding" >>"$config"
 }
 
 # A gamepad drives every game here: the emulator's mouse pointer stays hidden (cursor_state 2),
@@ -119,21 +224,34 @@ with open(path, "w") as f:
 EOF
 }
 
+# Every PS4 game also as a non-Steam game in Steam's library (Steam closed: it rewrites the file).
+add_steam_shortcuts() {
+    "$ROOT/host/steam.sh" stop
+    local config
+    for config in "$HOME"/.steam/steam/userdata/*/config; do
+        if [[ -d $config ]]; then
+            python3 -E -s "$ROOT/host/steam_shortcuts.py" "$GAMES" "$ROOT" "$config"
+        fi
+    done
+}
+
 start_user_services() {
     sudo loginctl enable-linger "$USER"
     systemctl --user daemon-reload
     systemctl --user enable --now pipewire pipewire-pulse wireplumber
     systemctl --user disable --now app-dev.lizardbyte.app.Sunshine.service
-    systemctl --user enable ps-river-wm.service ps-river-sunshine.service
+    systemctl --user enable ps-river-sunshine.service
     # (A restarted user manager picks up the input group.)
     sudo systemctl restart "user@$(id -u).service"
 }
 
 install_packages
 allow_virtual_input
-enable_gpu_capture
-start_display
-hide_cursor
+add_hdr_display
+add_gamescope_unit
 configure_sunshine
+add_gamepad_quit
+hide_cursor
+add_steam_shortcuts
 start_user_services
 echo "Sunshine: https://$(hostname):47990 (set its login on first visit)"

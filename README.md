@@ -155,7 +155,8 @@ python3 tools/astrobot_test.py games/game.pkg --jobs 6
 
 This plays each level listed in `flat/CUSA12392.scenarios`: it enters the level from the world
 map and checks that the camera follows Astro, turns with the stick, and the game runs smoothly.
-Several games run side by side, each with its own copy of the save. The report, with a
+Several games run side by side, each with its own copy of the save, in a headless gamescope of
+its own. The report, with a
 screenshot of each level, is `/tmp/ps-river-test/report/report.md`.
 
 It won't start while a game is running or someone is streaming (`--force` overrides that);
@@ -164,29 +165,32 @@ It won't start while a game is running or someone is streaming (`--force` overri
 ## 6. Make the host a streaming box
 
 ```sh
-./host/setup.sh   # run again after adding a game
+./host/setup.sh   # then reboot; run it again after logging in to Steam and after adding a game
 ```
 
 It sets up the following, all starting at boot with nobody logged in:
-- a virtual monitor on the NVIDIA GPU, switched to the client's resolution for each stream, up
-  to 4K;
+- a 4K HDR display without a monitor: an output of the NVIDIA card, its first HDMI one unless
+  `CONNECTOR=DP-1` (say) picks another, kept on with a 4K HDR TV's EDID (from
+  [linuxhw/EDID](https://github.com/linuxhw/EDID), checked against its hash), loaded at boot;
+- [gamescope](https://github.com/ValveSoftware/gamescope) on that display, in a login session of
+  its own, running Steam's Big Picture, with HDR (no X server or desktop);
+- Steam, from Debian's contrib, with every PS4 game in `games/` in its library;
 - PipeWire for sound;
 - access for Sunshine to create a virtual keyboard, mouse and DualSense;
-- Sunshine with NVENC, and one app per game in `games/`;
-- NvFBC capture, for better performance: frames go from the GPU straight to the encoder, with no
-  copy through the CPU. GeForce drivers keep NvFBC for professional cards, so `setup.sh` patches
-  the driver with [nvidia-patch](https://github.com/keylase/nvidia-patch) (the original is backed
-  up).
+- Sunshine capturing the display (KMS) and encoding with NVENC, in HDR when the client asks for
+  it, with one app, *Steam*. Starting it stops a PS4 game started outside Steam; quitting it in
+  Moonlight ends Steam and every game it started.
 
-Then open `https://<host>:47990` and set the web login.
+Reboot after the first run, then open `https://<host>:47990` and set the web login. Steam's first
+start and sign-in, and the rest of Steam, are in `docs/steam.md`.
 
-In Moonlight, choose 4K: the game then draws each eye wider for near-4K detail. 4K needs about
-twice the bitrate of 1080p, so a cable helps. Also turn on YUV 4:4:4 if the client offers it;
-without it some reds show green patches.
+The host's screen is 4K at 60 Hz, and PS4 games draw each eye wide enough for its detail;
+Moonlight scales it to the client. Choose 4K on a 4K TV. 4K needs about twice the bitrate of
+1080p, so a cable helps. Also turn on YUV 4:4:4 if the client offers it; without it some reds
+show green patches.
 
-- `host/xorg.conf` expects the GPU at `PCI:1:0:0`. Check yours with
-  `nvidia-smi --query-gpu=pci.bus_id --format=csv`.
-- AMD and Intel GPUs need a different virtual display and the VAAPI encoder.
+- The display needs NVIDIA's kernel modesetting, which `setup.sh` turns on.
+- AMD and Intel GPUs need the VAAPI encoder and their own GPU in `setup.sh`.
 - Sunshine's own service waits for a desktop login, which this host never has, so `setup.sh`
   replaces it with `ps-river-sunshine`.
 
@@ -201,13 +205,36 @@ Sunshine's web page under *PIN*.
   it back.
 - A retail **PS5 can't be the client**: it has no Moonlight.
 
-Then pick the game in Moonlight and play. Quitting it in Moonlight stops the emulator.
+Then start *Steam* in Moonlight and pick the game in its library. Quitting *Steam* in Moonlight
+ends the game too.
+
+### Hotkeys
+
+| Where | Keys | Does |
+| --- | --- | --- |
+| Emulator (PS4 games) | Ctrl + Shift + End, or Create + Options | quit the game |
+| | F9 / F10 / F11 | pause / frame-rate counter / full screen |
+| | Delete | mouse as the touchpad (drag to swipe) |
+| Steam (in gamescope) | Shift + Tab | Steam menu, as the PS button (exit a game from there) |
+| | Ctrl + Shift + Tab | quick-access menu |
+| | Esc | back; on a running game's page it aborts the game, F1 opens its menu |
+| Moonlight on a Mac | Ctrl + Option + Shift + Q | end the stream (the app keeps running) |
+| | Ctrl + Option + Shift + Z | release or grab the mouse |
+| | Ctrl + Option + Shift + M | switch mouse mode (remote desktop or game) |
+| | Ctrl + Option + Shift + S / X | statistics / full screen |
+| Moonlight, any controller | Select + Start + L1 + R1 | end the stream |
+| Apple TV remote | arrows; OK | arrow keys; a left mouse click where the pointer is |
+| | Back twice, or Play/Pause | leave the stream (Back once does nothing) |
+
+Ending the stream keeps the app running for any client to resume; *Quit* in Moonlight's app
+list stops it.
 
 ## 8. Check latency
 
-Stream the Desktop app with Moonlight's performance overlay on. When the stream ends, Moonlight
-logs its video stats. For an end-to-end check, `tools/latency_clock.py` shows a millisecond clock
-on the host: photograph it next to the stream. Measured with both ends on Wi-Fi, 1080p at 60 fps, 40 Mbps:
+Stream the Steam app with Moonlight's performance overlay on. When the stream ends, Moonlight
+logs its video stats. For an end-to-end check, `DISPLAY=:0 python3 tools/latency_clock.py` shows a
+millisecond clock over Steam on the host (`:0` is gamescope's X display): photograph it next to
+the stream. Measured with both ends on Wi-Fi, 1080p at 60 fps, 40 Mbps:
 
 | Host encode | Network | Decode | Render | Frames dropped |
 | --- | --- | --- | --- | --- |

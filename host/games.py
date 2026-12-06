@@ -1,15 +1,8 @@
-"""Writes Sunshine's apps.json: the desktop, and every game in a folder as its own app, named
-after its title (param.sfo), played with play.sh (which sets the monitor to the client's
-resolution). A game is a pkg (played straight from it, its update found by play.sh) or an
-unpacked folder; a title that is both is played from its pkg.
+"""The PS4 games in a folder by title id, with their titles (param.sfo). A game is a pkg (played
+straight from it) or an unpacked folder; a title that is both is played from its pkg."""
 
-    python3 host/sunshine_apps.py <games folder> <ps-river root> > apps.json
-"""
-
-import json
 import struct
 import subprocess
-import sys
 from pathlib import Path
 
 SFO_MAGIC = b"\0PSF"
@@ -60,17 +53,3 @@ def packages(folder: Path, tool: Path) -> dict[str, tuple[str, Path]]:
         if title is not None and title_id is not None:
             found[title_id] = (title, package)
     return found
-
-
-def main() -> None:
-    folder, root = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    games = folders(folder) | packages(folder, root / ".build" / "out" / "pspkg")
-    apps = [{"name": "Desktop", "image-path": "desktop.png"}]
-    for title, game in sorted(games.values()):
-        apps.append({"name": title, "cmd": f"{root / 'play.sh'} {game}", "auto-detach": "false"})
-    json.dump({"env": {}, "apps": apps}, sys.stdout, indent=2)
-    print()
-
-
-if __name__ == "__main__":
-    main()
