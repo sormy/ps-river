@@ -7,12 +7,10 @@ everything; Windows games run through Proton.
 ## Setup, end to end
 
 1. **Host.** Run `host/setup.sh` as in the README and reboot. It installs Steam (Debian's
-   `steam-installer`, from contrib, with 32-bit Mesa for Steam's own parts) and gamescope (from
-   backports), and makes *Steam* Sunshine's app. Pair a Moonlight client.
-
-   NVIDIA's own repository has no 32-bit driver libraries, hence Mesa: 64-bit games, Proton's
-   included, use the NVIDIA driver. Check with a dry run (`apt-get install -s`) that no NVIDIA
-   package changes.
+   `steam-installer`, from contrib, with the NVIDIA driver's 32-bit libraries, which 32-bit
+   games need: without them they fall back to Mesa and draw a white screen or report no
+   DirectX 9c) and gamescope (from backports), and makes *Steam* Sunshine's app. Pair a
+   Moonlight client.
 
 2. **First start.** Open *Steam* in Moonlight. Debian's wrapper first asks in a dialog to
    download Steam itself: choose *Install* (the mouse works). Steam updates, then shows Big

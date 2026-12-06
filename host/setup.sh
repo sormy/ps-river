@@ -14,11 +14,18 @@ shopt -s nullglob
 readonly SUNSHINE_VERSION=2026.914.233613
 readonly SUNSHINE_DEB=sunshine_${SUNSHINE_VERSION}-1+debiantrixie_amd64.deb
 readonly SUNSHINE_URL=https://github.com/LizardByte/Sunshine/releases/download/v${SUNSHINE_VERSION}/${SUNSHINE_DEB}
-readonly EDID_URL=https://raw.githubusercontent.com/linuxhw/EDID/9c0c1bffc9c0f1cb2044115149a5ecb1652803f8/Digital/Goldstar/GSM81CD/F946EEB3C493
-readonly EDID_SHA256=405f14409553c9fbb5b07e3140d654bdf1ec9fff55f1bd53f35b6df452bca829
+# The display's EDID, a 4K HDR TV's by default: EDID_URL (a linuxhw/EDID file, or a raw EDID; a
+# file:// URL for a local one) with EDID_SHA256, its sha256. The mode is WIDTH x HEIGHT at REFRESH.
+readonly TV_EDID_URL=https://raw.githubusercontent.com/linuxhw/EDID/9c0c1bffc9c0f1cb2044115149a5ecb1652803f8/Digital/Goldstar/GSM81CD/F946EEB3C493
+readonly TV_EDID_SHA256=405f14409553c9fbb5b07e3140d654bdf1ec9fff55f1bd53f35b6df452bca829
+readonly EDID_URL=${EDID_URL:-$TV_EDID_URL}
+if [[ $EDID_URL == "$TV_EDID_URL" ]]; then
+    EDID_SHA256=${EDID_SHA256:-$TV_EDID_SHA256}
+fi
+readonly EDID_SHA256=${EDID_SHA256:?set EDID_SHA256 to the sha256 of the EDID at EDID_URL}
 readonly EDID=edid/ps-river-hdr.bin
 readonly EDID_BYTES=256
-readonly WIDTH=3840 HEIGHT=2160 REFRESH=60
+readonly WIDTH=${WIDTH:-3840} HEIGHT=${HEIGHT:-2160} REFRESH=${REFRESH:-60}
 readonly NVIDIA_VENDOR=0x10de
 readonly DISPLAY_CLASS=0x03
 readonly TTY=7
@@ -68,7 +75,7 @@ OUTPUTS=("$GPU"/drm/card*/card*-HDMI-A-* "$GPU"/drm/card*/card*-DP-*)
 CONNECTOR=${CONNECTOR:-$(basename "${OUTPUTS[0]}" | cut -d- -f2-)}
 readonly GPU VK_DEVICE RENDER_NODE CONNECTOR
 
-# Steam is in contrib, gamescope in backports; Steam's own 32-bit parts draw with Mesa.
+# Steam is in contrib, gamescope in backports; 32-bit games need the NVIDIA driver's 32-bit half.
 install_packages() {
     apt-cache show steam-installer >/dev/null 2>&1 || debian_sources contrib trixie contrib || true
     apt-cache policy | grep -q trixie-backports || debian_sources backports trixie-backports main || true
@@ -76,7 +83,7 @@ install_packages() {
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
         pipewire pipewire-pulse wireplumber curl imagemagick x11-xserver-utils initramfs-tools \
-        steam-installer libgl1:i386 libgl1-mesa-dri:i386 libvulkan1:i386 mesa-vulkan-drivers:i386
+        steam-installer nvidia-driver-libs:i386 libvulkan1:i386
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -t trixie-backports gamescope
     if [[ $(dpkg-query -W -f '${Version}' sunshine 2>/dev/null) != "${SUNSHINE_VERSION}-1" ]]; then
         curl -fsSL -o "/tmp/$SUNSHINE_DEB" "$SUNSHINE_URL"
@@ -96,8 +103,12 @@ allow_virtual_input() {
 # keeps the output on with nothing plugged in (video=...:e).
 add_hdr_display() {
     local hex changed=false
-    hex=$(curl -fsSL "$EDID_URL" | grep -E '^([0-9a-f]{2} ){15}[0-9a-f]{2}$' | head -$((EDID_BYTES / 16)))
-    python3 -I -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' <<<"$hex" >/tmp/ps-river-edid
+    curl -fsSL -o /tmp/ps-river-edid "$EDID_URL"
+    # A linuxhw/EDID file is a text dump: its first hex lines are the EDID.
+    hex=$(grep -aE '^([0-9a-f]{2} ){15}[0-9a-f]{2}$' /tmp/ps-river-edid | head -$((EDID_BYTES / 16)) || true)
+    if [[ -n $hex ]]; then
+        python3 -I -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' <<<"$hex" >/tmp/ps-river-edid
+    fi
     echo "$EDID_SHA256  /tmp/ps-river-edid" | sha256sum -c --quiet
     sudo install -D -m 644 /tmp/ps-river-edid "/usr/lib/firmware/$EDID"
     put /etc/initramfs-tools/hooks/ps-river-edid <<EOF && changed=true
@@ -148,6 +159,8 @@ ExecStart=/usr/bin/setpriv --ambient-caps=-all --inh-caps=-all /usr/games/gamesc
 # Steam shuts down with its games; gamescope then exits with its child (and crashes on its way).
 ExecStop=/bin/sh -c '/usr/games/steam -shutdown; exec tail --pid=\$MAINPID -f /dev/null'
 SuccessExitStatus=SIGSEGV
+# The console takes the display back, keeping it on: Sunshine looks for it before a stream starts.
+ExecStopPost=+/usr/bin/chvt 1
 TimeoutStopSec=15
 EOF
     sudo systemctl daemon-reload

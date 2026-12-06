@@ -24,7 +24,7 @@ stop_emulator() {
 # gamescope answers its control socket once it is up and drives the display.
 wait_for_gamescope() {
     for ((second = 0; second < GAMESCOPE_UP_SECONDS; second++)); do
-        XDG_RUNTIME_DIR=/run/user/$(id -u) gamescopectl >/dev/null 2>&1 && return 0
+        XDG_RUNTIME_DIR=/run/user/$(id -u) /usr/games/gamescopectl >/dev/null 2>&1 && return 0
         sleep 1
     done
     echo "gamescope did not come up in ${GAMESCOPE_UP_SECONDS}s" >&2

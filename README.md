@@ -193,6 +193,9 @@ show green patches.
 - AMD and Intel GPUs need the VAAPI encoder and their own GPU in `setup.sh`.
 - Sunshine's own service waits for a desktop login, which this host never has, so `setup.sh`
   replaces it with `ps-river-sunshine`.
+- Another display: `EDID_URL` (a linuxhw/EDID file, or a raw EDID such as your TV's
+  `/sys/class/drm/*/edid`, as a `file://` URL) with `EDID_SHA256` (`sha256sum` of the raw
+  EDID), and `WIDTH`, `HEIGHT`, `REFRESH` for a mode it offers. Reboot after changing it.
 
 ## 7. Pair a client
 
