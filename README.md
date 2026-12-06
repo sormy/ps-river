@@ -257,7 +257,7 @@ RetroArch's own keys there:
 | Action | Controller | Keyboard |
 | --- | --- | --- |
 | Quit | Create + Options | Esc |
-| Menu (core options: BIOS, HiRes) | L3 + R3 | F1 |
+| Menu (core options: BIOS, HiRes; shaders) | L3 + R3 | F1 |
 | Save / load state | from the menu | F2 / F4 |
 | State slot down / up | from the menu | F6 / F7 |
 | Pause / fast-forward / reset | | P / Space / H |

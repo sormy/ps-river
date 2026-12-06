@@ -33,6 +33,9 @@ readonly OPERA_URL=https://github.com/libretro/opera-libretro.git
 readonly OPERA_COMMIT=973f5dd1b9a85b9631c837c3de91bfac976487c7
 readonly JOYPADS_URL=https://github.com/libretro/retroarch-joypad-autoconfig.git
 readonly JOYPADS_COMMIT=0a675f2e98bd43d2eff088a2dd580797d3a8e89f
+readonly SHADERS_URL=https://github.com/libretro/slang-shaders.git
+readonly SHADERS_COMMIT=04d615b86b236e391a12306cb5feefc68d408e3c
+readonly UPSCALER=edge-smoothing/nnedi3/nnedi3-nns64-2x-nns32-4x-rgb.slangp
 
 readonly ROOT=$(cd "$(dirname "$0")/.." && pwd)
 readonly GAMES=${GAMES:-$ROOT/games}
@@ -41,6 +44,7 @@ readonly USER_UNITS=$HOME/.config/systemd/user
 readonly UNIT=ps-river-gamescope.service
 readonly OPERA=$ROOT/.build/opera
 readonly JOYPADS=$ROOT/.build/joypad-autoconfig
+readonly SHADERS=$ROOT/.build/slang-shaders
 
 # Writes stdin to a root-owned file; succeeds only if that changed it.
 put() {
@@ -243,20 +247,24 @@ with open(path, "w") as f:
 EOF
 }
 
-# Clones url at commit into dir, unless dir already has it.
+# Fetches url's commit (only it) into dir, unless dir already has it.
 checkout() {
     local url=$1 commit=$2 dir=$3
     if [[ $(git -C "$dir" rev-parse HEAD 2>/dev/null) != "$commit" ]]; then
         rm -rf "$dir"
-        git clone -q "$url" "$dir"
-        git -C "$dir" -c advice.detachedHead=false checkout -q "$commit"
+        git init -q "$dir"
+        git -C "$dir" fetch -q --depth 1 "$url" "$commit"
+        git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
     fi
 }
 
 # The 3DO core for RetroArch: libretro's Opera, with its own open boot ROM (no console BIOS needed).
+# RetroArch saves states only for a core in its cores folder.
 build_3do_core() {
     checkout "$OPERA_URL" "$OPERA_COMMIT" "$OPERA"
     [[ -f $OPERA/opera_libretro.so ]] || make -s -C "$OPERA" -j"$(nproc)"
+    mkdir -p "$HOME/.config/retroarch/cores"
+    ln -sf "$OPERA/opera_libretro.so" "$HOME/.config/retroarch/cores/"
 }
 
 # libretro's gamepad profiles: Debian ships none, and without one RetroArch maps no button of a pad.
@@ -267,13 +275,16 @@ add_joypad_profiles() {
     cp "$JOYPADS"/udev/*.cfg "$profiles/"
 }
 
-# Opera draws 3D at twice the 3DO's resolution (its HiRes CEL rendering; 2D games stay as they are).
+# Opera draws 3D at twice the 3DO's resolution (its HiRes CEL rendering; 2D games stay as they are),
+# and RetroArch upscales its picture 4x with NNEDI3, a small neural network, as Opera's own preset.
 set_3do_options() {
-    local options=$HOME/.config/retroarch/config/Opera/Opera.opt
-    mkdir -p "$(dirname "$options")"
-    touch "$options"
-    sed -i '/^opera_high_resolution = /d' "$options"
-    echo 'opera_high_resolution = "enabled"' >>"$options"
+    local opera=$HOME/.config/retroarch/config/Opera
+    mkdir -p "$opera"
+    touch "$opera/Opera.opt"
+    sed -i '/^opera_high_resolution = /d' "$opera/Opera.opt"
+    echo 'opera_high_resolution = "enabled"' >>"$opera/Opera.opt"
+    checkout "$SHADERS_URL" "$SHADERS_COMMIT" "$SHADERS"
+    echo "#reference \"$SHADERS/$UPSCALER\"" >"$opera/Opera.slangp"
 }
 
 # Every PS4 and 3DO game also as a non-Steam game in Steam's library (Steam closed: it rewrites the file).

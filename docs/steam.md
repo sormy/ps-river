@@ -105,15 +105,35 @@ or Redump names, as in `Gex (USA, Europe)`; else the same title from any region)
 that way.
 
 `setup.sh` turns on Opera's HiRes CEL rendering, which draws 3D at twice the 3DO's resolution
-(640 x 480); 2D games stay as they are. RetroArch scales the picture to the screen.
+(640 x 480), and RetroArch upscales the picture 4x with NNEDI3, a small neural network that
+rebuilds smooth edges (libretro's slang shaders, at a pinned commit, as Opera's own preset,
+`~/.config/retroarch/config/Opera/Opera.slangp`), then scales that to the screen. It costs
+nothing noticeable on a recent GPU.
+
+Every game gets the same: HiRes and NNEDI3. They work together in 3D games; HiRes draws a 2D
+game's art with every pixel doubled, which an upscaler keeps as it is, so a 2D game looks much as
+it would unfiltered (it would look smoother with HiRes off, which RetroArch's menu sets per game:
+*Core Options*, then *Manage Core Options* → *Save Game Options*).
+
+Compared on a 2D scene (Gex's map and text) and a 3D one (Road Rash's city), against nearest and
+bilinear scaling: NNEDI3, ArtCNN and CuNNy (neural), Super-xBR and OmniScale did best, Super-xBR
+and OmniScale with the crispest text; xBRZ paints textures flat; ScaleFX keeps jagged diagonals;
+FSR sharpens the jaggies; AA 4.0, SMAA and Jinc2 blur. Without HiRes, 3D games lose detail no
+shader restores (road lines break into dashes). RetroArch's menu (*Shaders*) switches shaders.
+
+RetroArch renders with Vulkan there, on the card gamescope runs on. (Outside gamescope it takes
+the first Vulkan device, which may be an integrated GPU; its OpenGL screenshots with a shader
+come out black under gamescope's headless backend.)
 
 Debian's RetroArch has no gamepad profiles, and without one it maps no button of a pad:
 `setup.sh` installs libretro's, at a pinned commit, among them the DualSense's and Steam's
 virtual pad's.
 
 RetroArch takes its own settings first, then `host/retroarch.cfg`: full screen, running when it
-loses focus, quit with Create + Options (as the PS4 games), its menu on L3 + R3, and the left
-stick as the d-pad too.
+loses focus, quit with Create + Options (as the PS4 games), its menu on L3 + R3, the left
+stick as the d-pad too, Vulkan and shader presets, and a cores folder of its own, where `setup.sh`
+links Opera (RetroArch saves states only for a core in its cores folder). RetroArch saves its
+settings on exit, these included.
 
 ## Game quirks
 
