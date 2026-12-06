@@ -19,10 +19,11 @@ everything; Windows games run through Proton.
 3. **PS4 games in Steam.** Quit *Steam* in Moonlight and run `host/setup.sh` again: it adds every
    PS4 game to Steam as a non-Steam game (`host/steam_shortcuts.py`, with Steam closed). Its
    library images come from the PlayStation Store's cover and art for the title (asked by title
-   id only), else from the game's own images. In Big Picture, set each one's *Properties →
-   Controller* to *Disable Steam Input* once: the emulator needs the DualSense itself (touchpad,
-   motion), not Steam's Xbox controller. Its tests: `cd host && python3 -m pytest
-   test_steam_shortcuts.py`.
+   id only), else from the game's own images. Its tests: `cd host && python3 -m pytest
+   test_steam_shortcuts.py`. The emulator needs the DualSense itself (touchpad, motion), not
+   Steam's Xbox controller: in Big Picture's *Settings → Controller*, turn off Steam Input for
+   PlayStation controllers once, for every game (a game's own *Properties → Controller* still
+   overrides it).
 
 4. **Client.** Pair the controller with the client (Mac or Apple TV) before streaming; it
    reaches the host as a DualSense. Turn on HDR in Moonlight (and on the TV) for HDR games.
@@ -106,8 +107,13 @@ that way.
 `setup.sh` turns on Opera's HiRes CEL rendering, which draws 3D at twice the 3DO's resolution
 (640 x 480); 2D games stay as they are. RetroArch scales the picture to the screen.
 
+Debian's RetroArch has no gamepad profiles, and without one it maps no button of a pad:
+`setup.sh` installs libretro's, at a pinned commit, among them the DualSense's and Steam's
+virtual pad's.
+
 RetroArch takes its own settings first, then `host/retroarch.cfg`: full screen, running when it
-loses focus, quit with Create + Options (as the PS4 games) and its menu on L3 + R3.
+loses focus, quit with Create + Options (as the PS4 games), its menu on L3 + R3, and the left
+stick as the d-pad too.
 
 ## Game quirks
 
@@ -143,5 +149,5 @@ Runs as is. It shows keyboard prompts ("Press ↵") until it gets controller inp
 
 ## Open
 
-- Steam Input off for the PS4 shortcuts is set by hand: `localconfig.vdf`'s value for it
-  (`UseSteamControllerConfig`) is undocumented.
+- Steam Input off for PlayStation controllers is set by hand: Steam's values for it (the global
+  setting, and `localconfig.vdf`'s `UseSteamControllerConfig` per game) are undocumented.

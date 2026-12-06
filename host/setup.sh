@@ -31,6 +31,8 @@ readonly DISPLAY_CLASS=0x03
 readonly TTY=7
 readonly OPERA_URL=https://github.com/libretro/opera-libretro.git
 readonly OPERA_COMMIT=973f5dd1b9a85b9631c837c3de91bfac976487c7
+readonly JOYPADS_URL=https://github.com/libretro/retroarch-joypad-autoconfig.git
+readonly JOYPADS_COMMIT=0a675f2e98bd43d2eff088a2dd580797d3a8e89f
 
 readonly ROOT=$(cd "$(dirname "$0")/.." && pwd)
 readonly GAMES=${GAMES:-$ROOT/games}
@@ -38,6 +40,7 @@ readonly SUNSHINE_CONFIG=$HOME/.config/sunshine
 readonly USER_UNITS=$HOME/.config/systemd/user
 readonly UNIT=ps-river-gamescope.service
 readonly OPERA=$ROOT/.build/opera
+readonly JOYPADS=$ROOT/.build/joypad-autoconfig
 
 # Writes stdin to a root-owned file; succeeds only if that changed it.
 put() {
@@ -240,14 +243,28 @@ with open(path, "w") as f:
 EOF
 }
 
+# Clones url at commit into dir, unless dir already has it.
+checkout() {
+    local url=$1 commit=$2 dir=$3
+    if [[ $(git -C "$dir" rev-parse HEAD 2>/dev/null) != "$commit" ]]; then
+        rm -rf "$dir"
+        git clone -q "$url" "$dir"
+        git -C "$dir" -c advice.detachedHead=false checkout -q "$commit"
+    fi
+}
+
 # The 3DO core for RetroArch: libretro's Opera, with its own open boot ROM (no console BIOS needed).
 build_3do_core() {
-    if [[ $(git -C "$OPERA" rev-parse HEAD 2>/dev/null) != "$OPERA_COMMIT" ]]; then
-        rm -rf "$OPERA"
-        git clone -q "$OPERA_URL" "$OPERA"
-        git -C "$OPERA" -c advice.detachedHead=false checkout -q "$OPERA_COMMIT"
-    fi
+    checkout "$OPERA_URL" "$OPERA_COMMIT" "$OPERA"
     [[ -f $OPERA/opera_libretro.so ]] || make -s -C "$OPERA" -j"$(nproc)"
+}
+
+# libretro's gamepad profiles: Debian ships none, and without one RetroArch maps no button of a pad.
+add_joypad_profiles() {
+    checkout "$JOYPADS_URL" "$JOYPADS_COMMIT" "$JOYPADS"
+    local profiles=$HOME/.config/retroarch/autoconfig/udev
+    mkdir -p "$profiles"
+    cp "$JOYPADS"/udev/*.cfg "$profiles/"
 }
 
 # Opera draws 3D at twice the 3DO's resolution (its HiRes CEL rendering; 2D games stay as they are).
@@ -288,6 +305,7 @@ configure_sunshine
 add_gamepad_quit
 hide_cursor
 build_3do_core
+add_joypad_profiles
 set_3do_options
 add_steam_shortcuts
 start_user_services

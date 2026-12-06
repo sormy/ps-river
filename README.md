@@ -246,7 +246,7 @@ while it has the keyboard (Ctrl + Option + Shift + Z grabs it).
 
 | 3DO pad | Controller (DualSense) | Keyboard |
 | --- | --- | --- |
-| D-pad | D-pad | arrows |
+| D-pad | D-pad or left stick | arrows |
 | A / B / C | □ / ✕ / ○ | A / Z / X |
 | P (play, pause) | △ or Options | S or Enter |
 | X (stop) | Create | Right Shift |
