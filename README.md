@@ -213,24 +213,47 @@ ends the game too.
 
 ### Hotkeys
 
-| Where | Keys | Does |
-| --- | --- | --- |
-| Emulator (PS4 games) | Ctrl + Shift + End, or Create + Options | quit the game |
-| | F9 / F10 / F11 | pause / frame-rate counter / full screen |
-| | Delete | mouse as the touchpad (drag to swipe) |
-| Steam (in gamescope) | Shift + Tab | Steam menu, as the PS button (exit a game from there) |
-| | Ctrl + Shift + Tab | quick-access menu |
-| | Esc | back; on a running game's page it aborts the game, F1 opens its menu |
-| Moonlight on a Mac | Ctrl + Option + Shift + Q | end the stream (the app keeps running) |
-| | Ctrl + Option + Shift + Z | release or grab the mouse |
-| | Ctrl + Option + Shift + M | switch mouse mode (remote desktop or game) |
-| | Ctrl + Option + Shift + S / X | statistics / full screen |
-| Moonlight, any controller | Select + Start + L1 + R1 | end the stream |
-| Apple TV remote | arrows; OK | arrow keys; a left mouse click where the pointer is |
-| | Back twice, or Play/Pause | leave the stream (Back once does nothing) |
+Ending the stream keeps the app running for any client to resume; *Quit* on it in Moonlight's
+app list stops Steam and every game it started. A Mac or Apple TV keeps the controller's PS
+button for itself, so Steam's menu is on the keyboard. On a Mac, Moonlight passes keys on only
+while it has the keyboard (Ctrl + Option + Shift + Z grabs it).
 
-Ending the stream keeps the app running for any client to resume; *Quit* in Moonlight's app
-list stops it.
+| Action | Controller (DualSense) | Keyboard |
+| --- | --- | --- |
+| **PS4 games (shadPS4)** | | |
+| Quit the game | Create + Options | Ctrl + Shift + End |
+| Pause the game | Options | Enter |
+| Pause the emulator | | F9 |
+| Frame-rate counter | | F10 |
+| Full screen on or off | | F11 |
+| Touchpad | the touchpad | Delete, then drag the mouse |
+| Playing controls | as in *What flat play does* (section 5) | |
+| **Steam games** | | |
+| Quit the game | the game's own menu | Shift + Tab, then *Exit game*; Alt + F4 usually works too |
+| Steam's menu (the PS button) | | Shift + Tab |
+| Quick-access menu | | Ctrl + Shift + Tab |
+| **Steam's Big Picture** | | |
+| Select / back | ✕ / ○ | Enter / Esc |
+| A running game's page | | Esc aborts the game, F1 opens its menu |
+| **The stream** | | |
+| End it | Create + Options + L1 + R1 (in a PS4 game it quits the game too) | see below |
+
+**Moonlight on macOS:**
+
+| Keys | Does |
+| --- | --- |
+| Ctrl + Option + Shift + Q | end the stream |
+| Ctrl + Option + Shift + Z | release or grab the mouse and keyboard |
+| Ctrl + Option + Shift + M | switch mouse mode (remote desktop or game) |
+| Ctrl + Option + Shift + S / X | statistics / full screen |
+
+**Apple TV remote** (a controller is better: the remote has no Back for Steam):
+
+| Button | Does |
+| --- | --- |
+| Arrows | arrow keys |
+| OK (click) | a left mouse click where the pointer is |
+| Back twice, or Play/Pause | end the stream (Back once does nothing) |
 
 ## 8. Check latency
 
