@@ -1,16 +1,18 @@
 import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
 
 from steam_shortcuts import (
+    ART,
+    COVER,
     GRID_IMAGES,
+    RETROARCH,
     ICON,
     KEY_ART,
     SCENE,
-    STORE_ART,
-    STORE_COVER,
     VdfMap,
     add_artwork,
     decode,
@@ -19,9 +21,12 @@ from steam_shortcuts import (
     merged,
     shortcut,
     shortcut_id,
+    threedo_games,
+    thumbnail_name,
 )
 
-PLAY = Path("/opt/ps-river/play.sh")
+ROOT = Path("/opt/ps-river")
+PLAY = ROOT / "play.sh"
 
 
 @pytest.mark.parametrize(
@@ -50,17 +55,58 @@ def test_shortcut_id_is_a_negative_int32_with_the_shortcut_flag() -> None:
 
 
 def test_merged_replaces_its_own_shortcuts_and_keeps_others() -> None:
-    other = shortcut("Other launcher", Path("/usr/bin/other"), Path("/x"), None)
-    stale = shortcut("Old title", PLAY, Path("/games/old.pkg"), None)
-    new = shortcut("New title", PLAY, Path("/games/new.pkg"), Path("/games/icon0.png"))
-    existing: VdfMap = {"shortcuts": {"0": other, "1": stale}}
-    assert merged(existing, [new], PLAY) == {"shortcuts": {"0": other, "1": new}}
+    other = shortcut("Other launcher", Path("/usr/bin/other"), '"/x"', None)
+    own_retroarch = shortcut("Elsewhere", RETROARCH, '-L "/home/me/core.so" "/roms/game.iso"', None)
+    stale = shortcut("Old title", PLAY, '"/games/old.pkg"', None)
+    stale_3do = shortcut("Old 3DO", RETROARCH, f'-L "{ROOT}/.build/opera/opera_libretro.so" "/g.iso"', None)
+    new = shortcut("New title", PLAY, '"/games/new.pkg"', Path("/games/icon0.png"))
+    existing: VdfMap = {"shortcuts": {"0": other, "1": stale, "2": own_retroarch, "3": stale_3do}}
+    assert merged(existing, [new], ROOT) == {"shortcuts": {"0": other, "1": own_retroarch, "2": new}}
 
 
 @pytest.mark.parametrize("existing", [{}, {"shortcuts": {}}, {"shortcuts": "broken"}])
 def test_merged_starts_fresh_without_usable_shortcuts(existing: VdfMap) -> None:
-    new = shortcut("Game", PLAY, Path("/games/game.pkg"), None)
-    assert merged(existing, [new], PLAY) == {"shortcuts": {"0": new}}
+    new = shortcut("Game", PLAY, '"/games/game.pkg"', None)
+    assert merged(existing, [new], ROOT) == {"shortcuts": {"0": new}}
+
+
+KNOWN = ["Gex (USA, Europe)", "Gex (Europe)", "Road _ Track Presents - The Need for Speed (USA)"]
+
+
+@pytest.mark.parametrize(
+    "game, name",
+    [
+        ("Gex (Europe)", "Gex (Europe)"),
+        ("Gex (USA)", "Gex (USA, Europe)"),
+        ("Gex", "Gex (USA, Europe)"),
+        ("Road & Track Presents - The Need for Speed (USA)", "Road _ Track Presents - The Need for Speed (USA)"),
+        ("Doom (USA)", None),
+    ],
+)
+def test_thumbnail_name_matches_exactly_else_by_title(game: str, name: str | None) -> None:
+    assert thumbnail_name(game, KNOWN) == name
+
+
+def test_threedo_games_are_disc_images_or_zips_of_them(tmp_path: Path) -> None:
+    folder = tmp_path / "3do"
+    folder.mkdir()
+    for name in ("b.CHD", "a.bin", "c.iso", "notes.txt", "broken.zip"):
+        (folder / name).touch()
+    with zipfile.ZipFile(folder / "Gex (USA).zip", "w") as archive:
+        archive.writestr("gex (u).bin", b"")
+        archive.writestr("gex (u).cue", b"")
+    with zipfile.ZipFile(folder / "Quazar.zip", "w") as archive:
+        archive.writestr("quazar.cue", b"")
+        archive.writestr("quazar.iso", b"")
+    with zipfile.ZipFile(folder / "manual.zip", "w") as archive:
+        archive.writestr("manual.pdf", b"")
+    assert threedo_games(tmp_path) == {
+        "Gex (USA)": f"{folder / 'Gex (USA).zip'}#gex (u).bin",
+        "Quazar": f"{folder / 'Quazar.zip'}#quazar.iso",
+        "b": str(folder / "b.CHD"),
+        "c": str(folder / "c.iso"),
+    }
+    assert threedo_games(tmp_path / "none") == {}
 
 
 def test_game_file_reads_an_unpacked_game(tmp_path: Path) -> None:
@@ -90,8 +136,8 @@ needs_imagemagick = pytest.mark.skipif(not shutil.which("convert"), reason="need
     "available",
     [
         {ICON: (512, 512), KEY_ART: (1920, 1080), SCENE: (1920, 1080)},
-        {ICON: (512, 512), STORE_COVER: (1024, 1024), STORE_ART: (1920, 1080)},
-        {STORE_COVER: (1024, 1024)},
+        {ICON: (512, 512), COVER: (1024, 1024), ART: (1920, 1080)},
+        {COVER: (1024, 1024)},
     ],
 )
 def test_add_artwork_fills_every_library_image(tmp_path: Path, available: dict[str, tuple[int, int]]) -> None:
@@ -106,10 +152,7 @@ def test_add_artwork_fills_every_library_image(tmp_path: Path, available: dict[s
 @needs_imagemagick
 def test_add_artwork_prefers_the_store_cover_as_icon(tmp_path: Path) -> None:
     cover = png(1024, 1024)
-    assert (
-        add_artwork({ICON: png(512, 512), STORE_COVER: cover}, tmp_path / "grid", 42)
-        == tmp_path / "grid" / "42_icon.png"
-    )
+    assert add_artwork({ICON: png(512, 512), COVER: cover}, tmp_path / "grid", 42) == tmp_path / "grid" / "42_icon.png"
     assert (tmp_path / "grid" / "42_icon.png").read_bytes() == cover
 
 

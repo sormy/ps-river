@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up a headless Debian 13 + NVIDIA host to stream Steam's Big Picture with Sunshine, every PS4
-# game in GAMES in its library:
+# game in GAMES and 3DO game in GAMES/3do (RetroArch) in its library:
 # - an HDR display with no monitor: an output of the NVIDIA card (CONNECTOR, by default its first
 #   HDMI one) forced on with a 4K HDR TV's EDID;
 # - gamescope on it, in a login session of its own, with Steam inside (host/steam.sh);
@@ -29,12 +29,15 @@ readonly WIDTH=${WIDTH:-3840} HEIGHT=${HEIGHT:-2160} REFRESH=${REFRESH:-60}
 readonly NVIDIA_VENDOR=0x10de
 readonly DISPLAY_CLASS=0x03
 readonly TTY=7
+readonly OPERA_URL=https://github.com/libretro/opera-libretro.git
+readonly OPERA_COMMIT=973f5dd1b9a85b9631c837c3de91bfac976487c7
 
 readonly ROOT=$(cd "$(dirname "$0")/.." && pwd)
 readonly GAMES=${GAMES:-$ROOT/games}
 readonly SUNSHINE_CONFIG=$HOME/.config/sunshine
 readonly USER_UNITS=$HOME/.config/systemd/user
 readonly UNIT=ps-river-gamescope.service
+readonly OPERA=$ROOT/.build/opera
 
 # Writes stdin to a root-owned file; succeeds only if that changed it.
 put() {
@@ -83,7 +86,7 @@ install_packages() {
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
         pipewire pipewire-pulse wireplumber curl imagemagick x11-xserver-utils initramfs-tools \
-        steam-installer nvidia-driver-libs:i386 libvulkan1:i386
+        steam-installer nvidia-driver-libs:i386 libvulkan1:i386 retroarch git build-essential
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -t trixie-backports gamescope
     if [[ $(dpkg-query -W -f '${Version}' sunshine 2>/dev/null) != "${SUNSHINE_VERSION}-1" ]]; then
         curl -fsSL -o "/tmp/$SUNSHINE_DEB" "$SUNSHINE_URL"
@@ -237,7 +240,26 @@ with open(path, "w") as f:
 EOF
 }
 
-# Every PS4 game also as a non-Steam game in Steam's library (Steam closed: it rewrites the file).
+# The 3DO core for RetroArch: libretro's Opera, with its own open boot ROM (no console BIOS needed).
+build_3do_core() {
+    if [[ $(git -C "$OPERA" rev-parse HEAD 2>/dev/null) != "$OPERA_COMMIT" ]]; then
+        rm -rf "$OPERA"
+        git clone -q "$OPERA_URL" "$OPERA"
+        git -C "$OPERA" -c advice.detachedHead=false checkout -q "$OPERA_COMMIT"
+    fi
+    [[ -f $OPERA/opera_libretro.so ]] || make -s -C "$OPERA" -j"$(nproc)"
+}
+
+# Opera draws 3D at twice the 3DO's resolution (its HiRes CEL rendering; 2D games stay as they are).
+set_3do_options() {
+    local options=$HOME/.config/retroarch/config/Opera/Opera.opt
+    mkdir -p "$(dirname "$options")"
+    touch "$options"
+    sed -i '/^opera_high_resolution = /d' "$options"
+    echo 'opera_high_resolution = "enabled"' >>"$options"
+}
+
+# Every PS4 and 3DO game also as a non-Steam game in Steam's library (Steam closed: it rewrites the file).
 add_steam_shortcuts() {
     "$ROOT/host/steam.sh" stop
     local config
@@ -265,6 +287,8 @@ add_gamescope_unit
 configure_sunshine
 add_gamepad_quit
 hide_cursor
+build_3do_core
+set_3do_options
 add_steam_shortcuts
 start_user_services
 echo "Sunshine: https://$(hostname):47990 (set its login on first visit)"

@@ -174,7 +174,8 @@ It sets up the following, all starting at boot with nobody logged in:
   [linuxhw/EDID](https://github.com/linuxhw/EDID), checked against its hash), loaded at boot;
 - [gamescope](https://github.com/ValveSoftware/gamescope) on that display, in a login session of
   its own, running Steam's Big Picture, with HDR (no X server or desktop);
-- Steam, from Debian's contrib, with every PS4 game in `games/` in its library;
+- Steam, from Debian's contrib, with every PS4 game in `games/` in its library, and every 3DO
+  game in `games/3do/`, played with RetroArch's Opera core (`docs/steam.md`);
 - PipeWire for sound;
 - access for Sunshine to create a virtual keyboard, mouse and DualSense;
 - Sunshine capturing the display (KMS) and encoding with NVENC, in HDR when the client asks for
@@ -228,6 +229,9 @@ while it has the keyboard (Ctrl + Option + Shift + Z grabs it).
 | Full screen on or off | | F11 |
 | Touchpad | the touchpad | Delete, then drag the mouse |
 | Playing controls | as in *What flat play does* (section 5) | |
+| **3DO games (RetroArch)** | | |
+| Quit the game | Create + Options | Esc |
+| RetroArch's menu | L3 + R3 | F1 |
 | **Steam games** | | |
 | Quit the game | the game's own menu | Shift + Tab, then *Exit game*; Alt + F4 usually works too |
 | Steam's menu (the PS button) | | Shift + Tab |
@@ -237,6 +241,26 @@ while it has the keyboard (Ctrl + Option + Shift + Z grabs it).
 | A running game's page | | Esc aborts the game, F1 opens its menu |
 | **The stream** | | |
 | End it | Create + Options + L1 + R1 (in a PS4 game it quits the game too) | see below |
+
+**3DO games** (RetroArch with Opera). The 3DO pad's buttons, as Opera maps them:
+
+| 3DO pad | Controller (DualSense) | Keyboard |
+| --- | --- | --- |
+| D-pad | D-pad | arrows |
+| A / B / C | □ / ✕ / ○ | A / Z / X |
+| P (play, pause) | △ or Options | S or Enter |
+| X (stop) | Create | Right Shift |
+| L / R | L1 / R1 | Q / W |
+
+RetroArch's own keys there:
+
+| Action | Controller | Keyboard |
+| --- | --- | --- |
+| Quit | Create + Options | Esc |
+| Menu (core options: BIOS, HiRes) | L3 + R3 | F1 |
+| Save / load state | from the menu | F2 / F4 |
+| State slot down / up | from the menu | F6 / F7 |
+| Pause / fast-forward / reset | | P / Space / H |
 
 **Moonlight on macOS:**
 

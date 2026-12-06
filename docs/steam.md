@@ -88,6 +88,27 @@ login. A Mac or Apple TV keeps the PS button to itself; Shift + Tab opens Steam'
   (Ctrl+Option+Shift+M switches, Ctrl+Option+Shift+Z releases the mouse).
 - Every client sees the same running app.
 
+## 3DO games
+
+`host/setup.sh` installs RetroArch (Debian's) and builds libretro's 3DO core, Opera, at a pinned
+commit into `.build/opera`. Opera boots with its own open boot ROM, so no console BIOS is needed;
+a console's BIOS dump in RetroArch's system folder (`~/.config/retroarch/system`) shows up as
+another choice in the core's options.
+
+Put the games in `games/3do/`, as CHD, CUE/BIN or ISO images, or zips of them as they come, and
+run `host/setup.sh` again (with Steam closed): each becomes a non-Steam game that starts RetroArch
+with Opera, named after its file. A zip is played as it is: RetroArch unpacks the disc image in it
+to `/tmp` while the game runs (it unpacks only that file, so the shortcut opens the image, not a
+cue). Its library images are libretro's box art and title screen for it, matched by name (No-Intro
+or Redump names, as in `Gex (USA, Europe)`; else the same title from any region), so name the file
+that way.
+
+`setup.sh` turns on Opera's HiRes CEL rendering, which draws 3D at twice the 3DO's resolution
+(640 x 480); 2D games stay as they are. RetroArch scales the picture to the screen.
+
+RetroArch takes its own settings first, then `host/retroarch.cfg`: full screen, running when it
+loses focus, quit with Create + Options (as the PS4 games) and its menu on L3 + R3.
+
 ## Game quirks
 
 ### Any game
