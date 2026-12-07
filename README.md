@@ -165,7 +165,7 @@ It won't start while a game is running or someone is streaming (`--force` overri
 ## 6. Make the host a streaming box
 
 ```sh
-./host/setup.sh   # then reboot; run it again after logging in to Steam and after adding a game
+./host/setup.sh   # then reboot; run it again after logging in to Steam
 ```
 
 It sets up the following, all starting at boot with nobody logged in:
@@ -175,7 +175,10 @@ It sets up the following, all starting at boot with nobody logged in:
 - [gamescope](https://github.com/ValveSoftware/gamescope) on that display, in a login session of
   its own, running Steam's Big Picture, with HDR (no X server or desktop);
 - Steam, from Debian's contrib, with every PS4 game in `games/` in its library, and every 3DO
-  game in `games/3do/`, played with RetroArch's Opera core (`docs/steam.md`);
+  game in `games/3do/` (subfolders and links too), played with RetroArch's Opera core, each kind
+  in a collection of its own; the library follows the folder by itself, refreshed whenever Steam
+  starts. `THREEDO_SHARE=//server/share/folder` adds a network share's 3DO games, read as a guest
+  (`docs/steam.md`);
 - PipeWire for sound;
 - access for Sunshine to create a virtual keyboard, mouse and DualSense;
 - Sunshine capturing the display (KMS) and encoding with NVENC, in HDR when the client asks for
@@ -214,53 +217,41 @@ ends the game too.
 
 ### Hotkeys
 
-Ending the stream keeps the app running for any client to resume; *Quit* on it in Moonlight's
-app list stops Steam and every game it started. A Mac or Apple TV keeps the controller's PS
-button for itself, so Steam's menu is on the keyboard. On a Mac, Moonlight passes keys on only
-while it has the keyboard (Ctrl + Option + Shift + Z grabs it).
+The same buttons do the same thing in every kind of game where the emulators allow it:
 
-| Action | Controller (DualSense) | Keyboard |
-| --- | --- | --- |
-| **PS4 games (shadPS4)** | | |
-| Quit the game | Create + Options | Ctrl + Shift + End |
-| Pause the game | Options | Enter |
-| Pause the emulator | | F9 |
-| Frame-rate counter | | F10 |
-| Full screen on or off | | F11 |
-| Touchpad | the touchpad | Delete, then drag the mouse |
-| Playing controls | as in *What flat play does* (section 5) | |
-| **3DO games (RetroArch)** | | |
-| Quit the game | Create + Options | Esc |
-| RetroArch's menu | L3 + R3 | F1 |
-| **Steam games** | | |
-| Quit the game | the game's own menu | Shift + Tab, then *Exit game*; Alt + F4 usually works too |
-| Steam's menu (the PS button) | | Shift + Tab |
-| Quick-access menu | | Ctrl + Shift + Tab |
-| **Steam's Big Picture** | | |
-| Select / back | ✕ / ○ | Enter / Esc |
-| A running game's page | | Esc aborts the game, F1 opens its menu |
-| **The stream** | | |
-| End it | Create + Options + L1 + R1 (in a PS4 game it quits the game too) | see below |
+| Action | PS4 games (shadPS4) | 3DO games (RetroArch) | Steam games |
+| --- | --- | --- | --- |
+| Play | as on a PS4 (flat play: section 5) | the 3DO pad, below | the game's own |
+| Pause, the game's menu | Options | Options (the 3DO's P) | Options |
+| Quit the game | Create + Options | Create + Options | the game's menu, or Shift + Tab → *Exit game* |
+| Emulator / Steam menu | — | L3 + R3 (RetroArch's) | Shift + Tab (the PS button's) |
+| End the stream | Create + Options + L1 + R1 (quits the game too) | Create + Options + L1 + R1 (quits the game too) | Create + Options + L1 + R1 |
 
-**3DO games** (RetroArch with Opera). The 3DO pad's buttons, as Opera maps them:
+The 3DO pad has the PlayStation layout's pieces, so it sits on the DualSense by position: its row
+of three buttons on the bottom row of the face buttons, its side buttons on the shoulders, its
+play and stop buttons in the middle (the left stick works as the d-pad too):
 
-| 3DO pad | Controller (DualSense) | Keyboard |
-| --- | --- | --- |
-| D-pad | D-pad or left stick | arrows |
-| A / B / C | □ / ✕ / ○ | A / Z / X |
-| P (play, pause) | △ or Options | S or Enter |
-| X (stop) | Create | Right Shift |
-| L / R | L1 / R1 | Q / W |
+```
+       L1 = L                                  R1 = R
+   d-pad / left stick   Create = X   Options = P       △ = P
+     = 3DO d-pad          (stop)    (play/pause)    □ = A  ○ = C
+                                                       ✕ = B
+```
 
-RetroArch's own keys there:
+Keyboard, by kind of game:
 
-| Action | Controller | Keyboard |
-| --- | --- | --- |
-| Quit | Create + Options | Esc |
-| Menu (core options: BIOS, HiRes; shaders) | L3 + R3 | F1 |
-| Save / load state | from the menu | F2 / F4 |
-| State slot down / up | from the menu | F6 / F7 |
-| Pause / fast-forward / reset | | P / Space / H |
+| Action | PS4 games | 3DO games | Steam games |
+| --- | --- | --- | --- |
+| Quit the game | Ctrl + Shift + End | Esc | Alt + F4 (most games) |
+| Pause | Enter | Enter (P) | the game's own |
+| Emulator / Steam menu | F9 pauses the emulator | F1 | Shift + Tab; Ctrl + Shift + Tab for quick access |
+| Other | F10 frame rate, F11 full screen; Delete then drag: the touchpad | arrows; A / Z / X for A / B / C; Right Shift for X; Q / W for L / R; F2 / F4 save / load state, F6 / F7 state slot; Space fast-forward, H reset | |
+
+In Big Picture: ✕ / ○ (Enter / Esc) select and go back; on a running game's page, Esc aborts the
+game and F1 opens its menu. Ending the stream keeps the app running for any client to resume;
+*Quit* on it in Moonlight's app list stops Steam and every game it started. A Mac or Apple TV keeps
+the controller's PS button for itself, so Steam's menu is on the keyboard. On a Mac, Moonlight
+passes keys on only while it has the keyboard (Ctrl + Option + Shift + Z grabs it).
 
 **Moonlight on macOS:**
 

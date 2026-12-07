@@ -7,7 +7,9 @@
 # - PipeWire without a login, uinput access for virtual gamepads, and Sunshine capturing the
 #   display (KMS) with NVENC.
 # Idempotent; run as the streaming user (needs sudo). Reboot after the first run; run again after
-# logging in to Steam and after adding a game.
+# logging in to Steam. Steam's library follows the games folder by itself: it is refreshed each
+# time Steam starts. THREEDO_SHARE (//server/share/folder) adds a network share's 3DO games, read
+# as a guest.
 set -euo pipefail
 shopt -s nullglob
 
@@ -42,6 +44,7 @@ readonly GAMES=${GAMES:-$ROOT/games}
 readonly SUNSHINE_CONFIG=$HOME/.config/sunshine
 readonly USER_UNITS=$HOME/.config/systemd/user
 readonly UNIT=ps-river-gamescope.service
+readonly SHARE_MOUNT=/mnt/ps-river-3do
 readonly OPERA=$ROOT/.build/opera
 readonly JOYPADS=$ROOT/.build/joypad-autoconfig
 readonly SHADERS=$ROOT/.build/slang-shaders
@@ -92,8 +95,9 @@ install_packages() {
     sudo dpkg --add-architecture i386
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-        pipewire pipewire-pulse wireplumber curl imagemagick x11-xserver-utils initramfs-tools \
-        steam-installer nvidia-driver-libs:i386 libvulkan1:i386 retroarch git build-essential
+        pipewire pipewire-pulse wireplumber curl imagemagick fonts-dejavu-core cifs-utils \
+        x11-xserver-utils initramfs-tools steam-installer nvidia-driver-libs:i386 libvulkan1:i386 \
+        retroarch git build-essential
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -t trixie-backports gamescope
     if [[ $(dpkg-query -W -f '${Version}' sunshine 2>/dev/null) != "${SUNSHINE_VERSION}-1" ]]; then
         curl -fsSL -o "/tmp/$SUNSHINE_DEB" "$SUNSHINE_URL"
@@ -164,6 +168,8 @@ Environment=PATH=/usr/bin:/bin:/usr/games
 # play.sh sizes PS4 games for the screen from it.
 Environment=SCREEN_WIDTH=$WIDTH
 ExecStartPre=+/usr/bin/chvt $TTY
+# Steam's library from the games folder, while Steam is closed.
+ExecStartPre=-$ROOT/host/steam-catalog.sh $GAMES
 # The login gives an ambient CAP_WAKE_ALARM, which Steam's bubblewrap refuses to run with.
 ExecStart=/usr/bin/setpriv --ambient-caps=-all --inh-caps=-all /usr/games/gamescope --prefer-vk-device $VK_DEVICE --backend drm -O $CONNECTOR -W $WIDTH -H $HEIGHT -r $REFRESH --hdr-enabled -- $ROOT/host/gamescope-steam.sh
 # Steam shuts down with its games; gamescope then exits with its child (and crashes on its way).
@@ -290,12 +296,43 @@ set_3do_options() {
 # Every PS4 and 3DO game also as a non-Steam game in Steam's library (Steam closed: it rewrites the file).
 add_steam_shortcuts() {
     "$ROOT/host/steam.sh" stop
-    local config
-    for config in "$HOME"/.steam/steam/userdata/*/config; do
-        if [[ -d $config ]]; then
-            python3 -E -s "$ROOT/host/steam_shortcuts.py" "$GAMES" "$ROOT" "$config"
-        fi
-    done
+    "$ROOT/host/steam-catalog.sh" "$GAMES"
+}
+
+# THREEDO_SHARE's games, read-only as a guest, mounted on first use, as GAMES/3do/share.
+add_3do_share() {
+    if [[ -z ${THREEDO_SHARE:-} ]]; then
+        return
+    fi
+    local unit
+    unit=$(systemd-escape --path "$SHARE_MOUNT")
+    put "/etc/systemd/system/$unit.mount" <<EOF || true
+[Unit]
+Description=3DO games on $THREEDO_SHARE
+Wants=network-online.target
+After=network-online.target
+
+[Mount]
+What=$THREEDO_SHARE
+Where=$SHARE_MOUNT
+Type=cifs
+Options=ro,guest,uid=$(id -u),gid=$(id -g),iocharset=utf8
+TimeoutSec=15
+EOF
+    put "/etc/systemd/system/$unit.automount" <<EOF || true
+[Unit]
+Description=3DO games on $THREEDO_SHARE, mounted on first use
+
+[Automount]
+Where=$SHARE_MOUNT
+
+[Install]
+WantedBy=remote-fs.target
+EOF
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now "$unit.automount"
+    mkdir -p "$GAMES/3do"
+    ln -sfn "$SHARE_MOUNT" "$GAMES/3do/share"
 }
 
 start_user_services() {
@@ -318,6 +355,7 @@ hide_cursor
 build_3do_core
 add_joypad_profiles
 set_3do_options
+add_3do_share
 add_steam_shortcuts
 start_user_services
 echo "Sunshine: https://$(hostname):47990 (set its login on first visit)"

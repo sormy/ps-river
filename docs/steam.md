@@ -17,8 +17,10 @@ everything; Windows games run through Proton.
    Picture's sign-in: type the account or scan the QR code with the Steam mobile app.
 
 3. **PS4 games in Steam.** Quit *Steam* in Moonlight and run `host/setup.sh` again: it adds every
-   PS4 game to Steam as a non-Steam game (`host/steam_shortcuts.py`, with Steam closed). Its
-   library images come from the PlayStation Store's cover and art for the title (asked by title
+   PS4 game to Steam as a non-Steam game, in a *PS4* collection (`host/steam_shortcuts.py`, run
+   by `host/steam-catalog.sh`). From then on the library follows `games/` by itself: the gamescope
+   unit runs the catalog each time before Steam starts, as Steam must be closed for it (about a
+   second; a new game's images take longer, once). Its library images come from the PlayStation Store's cover and art for the title (asked by title
    id only), else from the game's own images. Its tests: `cd host && python3 -m pytest
    test_steam_shortcuts.py`. The emulator needs the DualSense itself (touchpad, motion), not
    Steam's Xbox controller: in Big Picture's *Settings → Controller*, turn off Steam Input for
@@ -96,13 +98,26 @@ commit into `.build/opera`. Opera boots with its own open boot ROM, so no consol
 a console's BIOS dump in RetroArch's system folder (`~/.config/retroarch/system`) shows up as
 another choice in the core's options.
 
-Put the games in `games/3do/`, as CHD, CUE/BIN or ISO images, or zips of them as they come, and
-run `host/setup.sh` again (with Steam closed): each becomes a non-Steam game that starts RetroArch
-with Opera, named after its file. A zip is played as it is: RetroArch unpacks the disc image in it
-to `/tmp` while the game runs (it unpacks only that file, so the shortcut opens the image, not a
-cue). Its library images are libretro's box art and title screen for it, matched by name (No-Intro
-or Redump names, as in `Gex (USA, Europe)`; else the same title from any region), so name the file
-that way.
+Put the games anywhere in `games/3do/` (subfolders and links followed), as CHD, CUE/BIN or ISO
+images, or zips of them as they come: at Steam's next start each is a non-Steam game, in a *3DO*
+collection, that starts RetroArch with Opera. A zip is played as it is: RetroArch unpacks the disc
+image in it to `/tmp` while the game runs (it unpacks only that file, so the shortcut opens the
+image, not a cue). The catalog remembers what each file holds, by its size and time, so only new
+or changed files are opened.
+
+Its library images are libretro's (box art, title screen) when its file's name matches one of
+theirs: spelt alike (case, punctuation, "the" and a version aside), preferring the same disc and
+then USA, World and Europe; else the closest spelling with the same numbers in it (so not a
+sequel's). It then takes libretro's name too when the title is the same (*Gex* for
+`gex (u).zip`), else its file's name without the tags. A game libretro has no images for gets
+title cards with its name. The same title found twice (another region, a copy on the share) is
+listed once; each disc of a multi-disc game is its own entry, *Night Trap (Disc 2)*, its images
+badged with the disc's number. A shortcut's images are made once (a few minutes for a whole
+library, the first time), and removed with it.
+
+`THREEDO_SHARE=//server/share/folder host/setup.sh` adds a network share's 3DO games: read-only
+as a guest, mounted on first use (a systemd automount on `/mnt/ps-river-3do`) and linked as
+`games/3do/share`. A share that is down only leaves its games out of the library until it's back.
 
 `setup.sh` turns on Opera's HiRes CEL rendering, which draws 3D at twice the 3DO's resolution
 (640 x 480), and RetroArch upscales the picture 4x with NNEDI3, a small neural network that
